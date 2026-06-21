@@ -1,0 +1,151 @@
+def get_binary_data(content):
+    if type(content) == str:
+        return ''.join([ format(ord(char), "08b") for char in content ])
+    elif type(content) == int:
+        return format(content, "08b")
+    else:
+        return ""
+
+def get_text_from_binary(bin_str):
+    chars_list = []
+    for i in range(0, len(bin_str), 8):
+        byte = bin_str[i : i+8]
+        chars_list.append( chr(int(byte, 2)) )
+    return "".join(chars_list)
+
+def start_hiding_process():
+    print(" Encode Mode selected ")
+    
+    target_file = input("Please type the image name as (image.bmp): ")
+    
+    try:
+        with open(target_file, 'rb') as f:
+            source_img = bytearray(f.read())
+    except:
+        print("Can't find this image")
+        return
+
+    print("1. Type the secret message manually")
+    print("2. Read message from a txt file")
+    user_choice = input("Your choice: ")
+    
+    secret_msg = ""
+    
+    if user_choice == '1':
+        secret_msg = input("Type your password: ")
+    elif user_choice == '2':
+        txt_file = input("Enter text filename: ")
+        try:
+            with open(txt_file, 'r') as my_file:
+                secret_msg = my_file.read()
+        except:
+            print("Can't open the text file")
+            return
+    else:
+        print("Wrong choice.")
+        return
+
+    if not secret_msg:
+        print("The message is empty")
+        return
+
+    work_img = source_img[:]
+    
+    msg_length = len(secret_msg)
+    length_in_bin = format(msg_length, "032b")   
+    msg_in_bin = get_binary_data(secret_msg)
+    
+    final_bits_stream = length_in_bin + msg_in_bin
+    
+    pixel_start_offset = work_img[10]
+    max_pixels = len(work_img) - pixel_start_offset
+    
+    if len(final_bits_stream) > max_pixels:
+        print("The image is Image is very very Small")
+        return
+    
+    idx = 0
+    total_bits = len(final_bits_stream)
+    finished = False
+
+    for i in range(pixel_start_offset, len(work_img)):
+        if idx < total_bits:
+            work_img[i] = (work_img[i] & 254) | int(final_bits_stream[idx])
+            idx += 1
+        else:
+            finished = True
+            break
+            
+    save_name = input("Save the new image as (image.bmp): ")
+    if not save_name.endswith(".bmp"):
+        save_name += ".bmp"
+        
+    try:
+        with open(save_name, 'wb') as f:
+            f.write(work_img)
+        print(f"Done! Saved as {save_name}")
+    except:
+        print("Error saving image")
+
+def start_decoding_process():
+    print("Decode Mode selected")
+    image_name = input("Enter the image name: ")
+    
+    try:
+        with open(image_name, 'rb') as f:
+            image = bytearray(f.read())
+    except:
+        print("Image not found")
+        return
+
+    pixel_start_offset = image[10]
+    
+    extracted_bits = ""
+    msg_len_val = 0
+    current_mode = 'HEADER'  
+    final_message = ""
+    done = False
+    
+    for i in range(pixel_start_offset, len(image)):
+        val = image[i]
+        bit = str(val & 1)
+        
+        if current_mode == 'HEADER':
+            extracted_bits += bit
+            if len(extracted_bits) == 32:
+                msg_len_val = int(extracted_bits, 2)
+                extracted_bits = "" 
+                current_mode = 'BODY'
+                
+        elif current_mode == 'BODY':
+            extracted_bits += bit
+            if len(extracted_bits) == (msg_len_val * 8):
+                final_message = get_text_from_binary(extracted_bits)
+                done = True
+                break
+        
+        if done: break
+        
+    if current_mode == 'HEADER':
+        print("Couldn't find a valid header")
+    else:
+        print(f"The code text is: {final_message}")
+
+if __name__ == "__main__":
+    while True:
+        print("\n=== Steganography Student Project ===")
+        print("1. Hide Message")
+        print("2. Read Message")
+        print("3. Exit")
+        
+        opt = input("Option: ")
+        
+        if opt == '1':
+            start_hiding_process()
+        elif opt == '2':
+            start_decoding_process()
+        elif opt == '3':
+            print("Exit")
+            break
+        else:
+            print("Invalid option, try again.")
